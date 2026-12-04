@@ -47,16 +47,18 @@ model VerificationToken {
 }
 
 model User {
-  id            String    @id @default(cuid())
-  firstName     String?
-  lastName      String?
-  email         String?   @unique
-  emailVerified DateTime?
-  password      String?
-  image         String?
-  phone         String?
-  subscribed    Boolean   @default(false)
-  createdAt     DateTime  @default(now())
+  id               String    @id @default(cuid())
+  firstName        String?
+  lastName         String?
+  email            String?   @unique
+  emailVerified    DateTime?
+  password         String?
+  image            String?
+  phone            String?
+  subscribed       Boolean   @default(false)
+  reservationCount Int       @default(0)
+  rank             UserRank  @default(BASIC)
+  createdAt        DateTime  @default(now())
 
   roleId Int?
   role   Role? @relation(fields: [roleId], references: [id])
@@ -68,8 +70,14 @@ model User {
   reviews           Review[]
 
   userPromotions UserPromotion[]
+}
 
-  userBadges UserBadge[]
+enum UserRank {
+  BASIC
+  BRONZE
+  SILVER
+  GOLD
+  PREMIUM
 }
 
 model Role {
@@ -108,11 +116,9 @@ model Restaurant {
   link        String?
   menu        String?
   priceRange  Int
-  cuisineType String
   schedule    String?
   seatingCap  Int?
   imageUrl    String?
-  ambiance    String?
   createdAt   DateTime @default(now())
 
   addressId Int
@@ -124,9 +130,56 @@ model Restaurant {
   distinctions  Distinction[]
   reservations  Reservation[]
   tags          RestaurantTag[]
+  ambiances     RestaurantAmbiance[]
+  typesCuisine  RestaurantTypeCuisine[]
   VerticalMedia VerticalMedia[]
+  images        Image[]
 
   promotions Promotion[]
+}
+
+model AmbianceRestaurant {
+  id       Int    @id @default(autoincrement())
+  code     String @unique
+  libelle  String
+
+  restaurants RestaurantAmbiance[]
+}
+
+model AmbianceHotel {
+  id      Int    @id @default(autoincrement())
+  code    String @unique
+  libelle String
+
+  hotels HotelAmbiance[]
+}
+
+model TypeCuisine {
+  id       Int    @id @default(autoincrement())
+  code     String @unique
+  libelle  String
+
+  restaurants RestaurantTypeCuisine[]
+}
+
+model RestaurantAmbiance {
+  restaurantId Int
+  ambianceRestaurantId Int
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  ambianceRestaurant AmbianceRestaurant @relation(fields: [ambianceRestaurantId], references: [id], onDelete: Cascade)
+
+  @@id([restaurantId, ambianceRestaurantId])
+}
+
+model RestaurantTypeCuisine {
+  restaurantId Int
+  typeCuisineId Int
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  typeCuisine TypeCuisine @relation(fields: [typeCuisineId], references: [id], onDelete: Cascade)
+
+  @@id([restaurantId, typeCuisineId])
 }
 
 model Distinction {
@@ -134,8 +187,11 @@ model Distinction {
   type DistinctionType
   year Int
 
-  restaurantId Int
-  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId Int?
+  restaurant   Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  hotelId Int?
+  hotel   Hotel? @relation(fields: [hotelId], references: [id], onDelete: Cascade)
 }
 
 enum DistinctionType {
@@ -145,6 +201,9 @@ enum DistinctionType {
   BIB_GOURMAND
   GREEN_STAR
   RECOMMENDED
+  ONE_KEY
+  TWO_KEYS
+  THREE_KEYS
 }
 
 model Tag {
@@ -200,16 +259,30 @@ model Reservation {
 }
 
 model Hotel {
-  id         Int     @id @default(autoincrement())
+  id         Int      @id @default(autoincrement())
   name       String
   imageUrl   String?
-  starRating Int     @default(0)
+  starRating Int      @default(0)
+  createdAt  DateTime @default(now())
 
   addressId Int
   address   Address @relation(fields: [addressId], references: [id])
 
+  distinctions      Distinction[]
   rooms             HotelRoom[]
+  ambiances         HotelAmbiance[]
   hotelReservations HotelReservation[]
+  images            Image[]
+}
+
+model HotelAmbiance {
+  hotelId Int
+  ambianceHotelId Int
+
+  hotel Hotel @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  ambianceHotel AmbianceHotel @relation(fields: [ambianceHotelId], references: [id], onDelete: Cascade)
+
+  @@id([hotelId, ambianceHotelId])
 }
 
 model Room {
@@ -223,6 +296,7 @@ model Room {
 
   hotels            HotelRoom[]
   hotelReservations HotelReservation[]
+  images            Image[]
 }
 
 model HotelRoom {
@@ -266,39 +340,6 @@ model VerticalMedia {
   restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 }
 
-model Badge {
-  id          Int           @id @default(autoincrement())
-  name        String        @unique
-  description String?
-  imageUrl    String?
-  category    BadgeCategory
-  threshold   Int
-  promotionId Int?
-  promotion   Promotion?    @relation(fields: [promotionId], references: [id])
-
-  userBadges UserBadge[]
-}
-
-enum BadgeCategory {
-  RESERVATION // X réservations effectuées
-  EXPLORER // X villes différentes visitées
-  LOYALTY // X fois dans le même restaurant
-  REVIEWER // X avis laissés
-}
-
-model UserBadge {
-  id         Int      @id @default(autoincrement())
-  obtainedAt DateTime @default(now())
-
-  userId String
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  badgeId Int
-  badge   Badge @relation(fields: [badgeId], references: [id])
-
-  @@unique([userId, badgeId])
-}
-
 model Promotion {
   id              Int      @id @default(autoincrement())
   title           String
@@ -313,8 +354,6 @@ model Promotion {
   restaurant   Restaurant? @relation(fields: [restaurantId], references: [id])
 
   userPromotions UserPromotion[]
-
-  badges Badge[]
 }
 
 model UserPromotion {
@@ -329,4 +368,25 @@ model UserPromotion {
   promotion   Promotion @relation(fields: [promotionId], references: [id])
 
   @@unique([userId, promotionId])
+}
+
+model Image {
+  id        Int      @id @default(autoincrement())
+  url       String
+  alt       String?
+  source    String?
+  createdAt DateTime @default(now())
+
+  restaurantId Int?
+  restaurant   Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  hotelId Int?
+  hotel   Hotel? @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+
+  roomId Int?
+  room   Room? @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId])
+  @@index([hotelId])
+  @@index([roomId])
 }
